@@ -52,6 +52,11 @@
   function aliveList(s) { return s.players.filter(p => p.alive); }
   function nm(s, id) { const p = P(s, id); return p ? p.name : '?'; }
   function log(s, text) { s.log.push({ n: ++s.seq, text }); if (s.log.length > 150) s.log.shift(); }
+  function ev(s, type, data) {
+    s.events = s.events || [];
+    s.events.push(Object.assign({ n: ++s.seq, type }, data || {}));
+    if (s.events.length > 40) s.events.shift();
+  }
   function note(s, pid, text) {
     (s.notes[pid] = s.notes[pid] || []).push({ n: ++s.seq, turn: s.turnCount || 0, text });
     if (s.notes[pid].length > 60) s.notes[pid].shift();
@@ -178,6 +183,7 @@
     const keep = s.players.map(p => Object.assign(blankPlayer(p.id, p.name), { bot: !!p.bot }));
     const fresh = newGame();
     fresh.players = keep;
+    fresh.seq = s.seq || 0;
     Object.keys(s).forEach(k => delete s[k]);
     Object.assign(s, fresh);
     return OK;
@@ -199,6 +205,7 @@
     const winners = ids || s.players.filter(p => teamOf(identity(p)) === kind).map(p => p.id);
     s.phase = 'over';
     s.queue = []; s.prompt = null; s.window = null;
+    ev(s, 'win', { kind });
     s.winner = { kind, text, winners, identities: Object.fromEntries(s.players.map(p => [p.id, identity(p)])) };
     log(s, text);
   }
@@ -213,6 +220,7 @@
     window(s, t, now) {
       if (!windowPossible(s, t.kind)) return;
       s.window = { kind: t.kind, data: t.data, deadline: now + WINDOW_MS, passed: [] };
+      ev(s, 'window', { kind: t.kind });
     },
     keepCheck(s, t) {
       const p = P(s, t.pid);
@@ -247,6 +255,7 @@
       }
       s.turn = next;
       s.turnCount++;
+      ev(s, 'turn', { pid: s.players[next].id });
     },
     resolveShot(s, t, now) {
       const sh = s.shot; if (!sh) return;
@@ -263,6 +272,7 @@
       log(s, `${tg.name} 的底蘊牌全部翻開：${tg.cards.map(c => roleName(c.t)).join('、')}${tg.framed ? '（被偽造罪證）' : ''}`);
       if (isLeader(tg) && tg.wounds === 0) {
         tg.wounds = 1;
+        ev(s, 'wound', { pid: tg.id });
         log(s, `${tg.name} 是首領，只是受傷（再中一槍就出局），並抽一張裝備牌。`);
         if (s.deck.length) { tg.equips.push(s.deck.pop()); s.queue.unshift({ k: 'keepCheck', pid: tg.id }); }
       } else {
@@ -273,8 +283,9 @@
     eliminate(s, t) {
       const p = P(s, t.pid);
       if (!p || !p.alive) return;
-      if (s.deathCancel) { s.deathCancel = false; log(s, `【心臟除顫器】救回了 ${p.name}，他繼續留在場上。`); return; }
+      if (s.deathCancel) { s.deathCancel = false; ev(s, 'saved', { pid: p.id }); log(s, `【心臟除顫器】救回了 ${p.name}，他繼續留在場上。`); return; }
       p.alive = false;
+      ev(s, 'dead', { pid: p.id });
       if (p.gun) { p.gun = false; p.aim = null; s.gunsInCenter++; }
       p.equips.forEach(e => s.discard.push(e)); p.equips = [];
       if (s.coffee === p.id) s.coffee = null;
@@ -301,6 +312,7 @@
     if (!fd.length) return true;
     if (!fd.includes(slot)) return false;
     p.cards[slot].up = true;
+    ev(s, 'flip', { pid: p.id });
     log(s, `${p.name} 翻開 ${SLOT[slot]} 牌：${roleName(p.cards[slot].t)}`);
     return true;
   }
@@ -329,6 +341,7 @@
         note(s, pid, `你調查了 ${tg.name} 的 ${SLOT[a.slot]} 牌：${roleName(tg.cards[a.slot].t)}`);
         learn(s, pid, tg.id, a.slot);
         log(s, `${p.name} 調查了 ${tg.name} 的 ${SLOT[a.slot]} 牌。`);
+        ev(s, 'investigate', { pid, target: tg.id });
         s.queue.push({ k: 'window', kind: 'investigate', data: { pid, target: tg.id, slot: a.slot } },
           { k: 'postAction', pid }, { k: 'endTurn' });
         break;
@@ -339,6 +352,7 @@
         flipOwn(s, p, a.slot);
         p.equips.push(s.deck.pop());
         log(s, `${p.name} 取得一張裝備牌。`);
+        ev(s, 'draw', { pid });
         s.queue.push({ k: 'keepCheck', pid }, { k: 'postAction', pid }, { k: 'endTurn' });
         break;
       }
@@ -352,6 +366,7 @@
         s.gunsInCenter--;
         p.gun = true; p.aim = tg.id; p.aimTurn = s.turnCount;
         log(s, `${p.name} 拿起手槍，瞄準 ${tg.name}！`);
+        ev(s, 'gun', { pid, target: tg.id });
         s.queue.push({ k: 'window', kind: 'aim', data: { pid } }, { k: 'postAction', pid }, { k: 'endTurn' });
         break;
       }
@@ -360,6 +375,7 @@
         if (p.noShootTurn === s.turnCount) return err('電槍奪來的槍本回合不能射擊');
         s.shot = { shooter: pid, missed: false };
         log(s, `${p.name} 準備對 ${nm(s, p.aim)} 開槍！`);
+        ev(s, 'declare', { pid, target: p.aim });
         s.queue.push({ k: 'window', kind: 'shoot', data: { pid } }, { k: 'resolveShot' }, { k: 'endTurn' });
         break;
       }
@@ -396,6 +412,7 @@
         const changed = tg.id !== p.aim;
         p.aim = tg.id; p.aimTurn = s.turnCount;
         log(s, `${p.name} 改為瞄準 ${tg.name}。`);
+        ev(s, 'aim', { pid, target: tg.id });
         if (changed && pr.window) s.queue.unshift({ k: 'window', kind: 'aim', data: { pid } });
       }
     } else return err('未知的提示');
@@ -451,6 +468,7 @@
         if (!faceDown(tg).length) return err('他的牌已全部翻開');
         fx = () => {
           tg.cards.forEach(c => { c.up = true; });
+          ev(s, 'reveal', { pid: tg.id });
           log(s, `${p.name} 對 ${tg.name} 用【誠實藥劑】：${tg.cards.map(c => roleName(c.t)).join('、')}`);
         };
         break;
@@ -554,6 +572,7 @@
         fx = () => {
           fr.gun = false; fr.aim = null;
           p.gun = true; p.aim = tg.id; p.aimTurn = s.turnCount; p.noShootTurn = s.turnCount;
+          ev(s, 'aim', { pid, target: tg.id });
           log(s, `${p.name} 用【電槍】電倒 ${fr.name}，奪下手槍瞄準 ${tg.name}！`);
           tasks.push({ k: 'window', kind: 'aim', data: { pid } });
         };
@@ -604,6 +623,7 @@
 
     p.equips.splice(p.equips.indexOf(card), 1);
     if (card !== 'frame') s.discard.push(card);
+    ev(s, 'card', { card, pid, target: a.target || null });
     fx();
     if (w) {
       s.window = null;
@@ -651,6 +671,7 @@
       log: s.log.slice(-50),
       winner: s.winner || null,
       lastShot: s.lastShot || null,
+      events: (s.events || []).slice(-25),
     };
   }
 

@@ -6,6 +6,8 @@
   const LOCAL = Q.has('local');           // 同一台電腦多分頁測試用（BroadcastChannel）
   const PREFIX = 'wjfy-room-';
   const app = document.getElementById('app');
+  const SFX = window.Sound || { play() {}, card() {}, toggle() { return false; }, on: false };
+  const sndLabel = () => '音效：' + (SFX.on ? '開' : '關');
 
   // ---------- 小工具 ----------
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -234,6 +236,7 @@
         const now = Date.now();
         Object.keys(pidConn).forEach(pid => t.send(pidConn[pid], { type: 'view', view: E.playerView(s, pid, now) }));
         render();
+        hostSounds();
       }, 0);
     }
 
@@ -265,11 +268,37 @@
     }, 150);
 
     let seenShot = s.lastShot ? s.lastShot.n : 0;
+    let lastEv = (s.events || []).reduce((m, e) => Math.max(m, e.n), 0);
+    let lastSec = -1;
+    function hostSounds() {
+      (s.events || []).forEach(e => {
+        if (e.n <= lastEv) return;
+        lastEv = e.n;
+        switch (e.type) {
+          case 'flip': SFX.play('flip'); break;
+          case 'investigate': SFX.play('investigate'); break;
+          case 'draw': SFX.play('draw'); break;
+          case 'gun': SFX.play('cock'); SFX.play('lock', 0.35); break;
+          case 'aim': SFX.play('lock'); break;
+          case 'declare': SFX.play('declare'); break;
+          case 'wound': SFX.play('wound'); break;
+          case 'dead': SFX.play('dead'); break;
+          case 'saved': SFX.play('saved'); break;
+          case 'card': SFX.card(e.card); break;
+          case 'window': SFX.play('window'); break;
+          case 'turn': SFX.play('turn'); break;
+          case 'win': SFX.play('win_' + e.kind, 0.6); break;
+          default: break;
+        }
+      });
+    }
 
     function updateCountdown() {
       const bar = document.getElementById('cdbar'), num = document.getElementById('cdnum');
       if (!bar || !s.window) return;
       const rem = Math.max(0, s.window.deadline - Date.now());
+      const sec = Math.ceil(rem / 1000);
+      if (sec !== lastSec) { lastSec = sec; if (sec > 0 && sec <= 5) SFX.play('tick'); }
       bar.style.width = (rem / E.WINDOW_MS * 100) + '%';
       num.textContent = Math.ceil(rem / 1000);
     }
@@ -304,6 +333,7 @@
             <div class="code">房號 <b>${esc(code)}</b></div>
             <div class="url">${esc(joinURL)}</div>
             <div class="net ${net === 'ready' ? 'ok' : ''}">${netText()}</div>
+            <button class="btn ghost sm" id="snd" style="margin-top:10px">${sndLabel()}</button>
           </div>
           <div class="roster">
             <h2>玩家 ${n} / 8</h2>
@@ -315,6 +345,7 @@
         </div>
       </div>`;
       document.getElementById('start').onclick = () => { const r = E.startGame(s); if (!r.ok) toast(r.error); dirty(); };
+      document.getElementById('snd').onclick = () => { SFX.toggle(); render(); };
       document.getElementById('addbot').onclick = () => { const r = E.addBot(s); if (!r.ok) toast(r.error); dirty(); };
       app.querySelectorAll('[data-kick]').forEach(b => {
         b.onclick = () => {
@@ -385,6 +416,7 @@
           <div class="title">無間風雲 <span class="room">房號 ${esc(code)}</span></div>
           <div class="turninfo">${v.phase === 'play' ? `第 ${v.turnCount} 回合 · 輪到 <b>${esc(cur ? cur.name : '')}</b>` : over ? '遊戲結束' : '排列底蘊牌'}</div>
           <div class="hctl"><span class="net ${net === 'ready' ? 'ok' : ''}">${netText()}</span>
+            <button class="btn ghost sm" id="snd">${sndLabel()}</button>
             <button class="btn ghost sm" id="endgame">${confirmEnd > Date.now() ? '再按一次確認結束' : '結束本局'}</button></div>
         </header>
         <div class="hmain">
@@ -405,6 +437,7 @@
         </div>
       </div>`;
 
+      document.getElementById('snd').onclick = () => { SFX.toggle(); render(); };
       const again = document.getElementById('again');
       if (again) again.onclick = () => { E.backToLobby(s); dirty(); };
       document.getElementById('endgame').onclick = () => {
@@ -474,6 +507,8 @@
     }
     function playShotFx(table, sh) {
       const g = gunGeom(table, sh.shooter, sh.target);
+      SFX.play('gunshot');
+      if (sh.hit) SFX.play('impact', 0.17);
       if (!g) return;
       const fx = fxLayer();
       const NS = 'http://www.w3.org/2000/svg';
@@ -537,6 +572,27 @@
     let windowEnd = 0;
     let showRules = false;
     let tab = 'me';
+    let pEv = null, pShot = null;
+    function phoneSounds() {
+      if (!v || !v.me) return;
+      const evs = v.events || [];
+      const maxN = evs.reduce((m, e) => Math.max(m, e.n), 0);
+      if (pEv === null) { pEv = maxN; pShot = v.lastShot ? v.lastShot.n : 0; return; }
+      const me = v.me.id;
+      evs.forEach(e => {
+        if (e.n <= pEv) return;
+        if (e.type === 'turn' && e.pid === me) SFX.play('myturn');
+        else if ((e.type === 'gun' || e.type === 'aim' || e.type === 'declare') && e.target === me) SFX.play('alarm');
+        else if (e.type === 'window' && v.me.alive) SFX.play('ping');
+        else if (e.type === 'dead' && e.pid === me) SFX.play('dead');
+        else if (e.type === 'win') SFX.play(v.winner && v.winner.winners.includes(me) ? 'win_police' : 'win_gang', 0.4);
+      });
+      pEv = Math.max(pEv, maxN);
+      if (v.lastShot && v.lastShot.n !== pShot) {
+        pShot = v.lastShot.n;
+        if (v.lastShot.target === me) { SFX.play('gunshot'); if (v.lastShot.hit) SFX.play('impact', 0.17); }
+      }
+    }
 
     if (!name) renderNameForm(); else connect();
 
@@ -577,6 +633,7 @@
         prev = v; v = m.view;
         if (v.window) windowEnd = Date.now() + v.window.remaining; else windowEnd = 0;
         notify();
+        phoneSounds();
         if (picker && !pickerStillValid()) picker = null;
         render();
       } else if (m.type === 'error') { toast(m.text); }
@@ -844,7 +901,7 @@
         <section><h3>紀錄</h3><ol class="plog">${v.log.slice(-12).reverse().map(l => `<li>${esc(l.text)}</li>`).join('')}</ol></section>`;
       app.innerHTML = `${conn}
       <div class="pgame">
-        <div class="ptop"><span class="pn">${esc(me.name)}</span><span class="pr">房號 ${esc(code)} · R${v.turnCount}</span></div>
+        <div class="ptop"><span class="pn">${esc(me.name)}</span><span class="pr">房號 ${esc(code)} · R${v.turnCount} <button class="sndbtn" id="psnd">${sndLabel()}</button></span></div>
         ${top}${aimAlert}${tabs}
         <section class="secret ${reveal ? 'open' : ''}">
           <div class="sh"><h3>我的底蘊牌</h3><button class="btn sm" id="rv">${reveal ? '蓋起來' : '按一下查看'}</button></div>
@@ -860,10 +917,11 @@
       ${modalsHTML()}${rulesHTML()}`;
       if (tab === 'table') {
         // 牌桌分頁：只保留上面組好的部分
-        app.innerHTML = `${conn}<div class="pgame"><div class="ptop"><span class="pn">${esc(me.name)}</span><span class="pr">房號 ${esc(code)} · R${v.turnCount}</span></div>
+        app.innerHTML = `${conn}<div class="pgame"><div class="ptop"><span class="pn">${esc(me.name)}</span><span class="pr">房號 ${esc(code)} · R${v.turnCount} <button class="sndbtn" id="psnd">${sndLabel()}</button></span></div>
           ${top}${aimAlert}${tabs}${tableTab}<button class="btn ghost" id="rules">遊戲規則與裝備說明</button></div>${modalsHTML()}${rulesHTML()}`;
       }
       app.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { tab = b.dataset.tab; render(); }; });
+      const ps = document.getElementById('psnd'); if (ps) ps.onclick = () => { SFX.toggle(); render(); };
       const rvb = document.getElementById('rv'); if (!rvb) { bindModals(); bindRules(); return; }
 
       document.getElementById('rv').onclick = () => {
