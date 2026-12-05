@@ -611,6 +611,22 @@
     let showRules = false;
     let tab = 'me';
     let pEv = null, pShot = null;
+    let popup = [], popupTimer = null, lastNote = null;
+    function checkNotes() {
+      if (!v || !v.me) return;
+      const ns = v.me.notes || [];
+      const maxN = ns.reduce((m, x) => Math.max(m, x.n), 0);
+      if (lastNote === null) { lastNote = maxN; return; }
+      const fresh = ns.filter(x => x.n > lastNote && x.show);
+      lastNote = Math.max(lastNote, maxN);
+      if (!fresh.length) return;
+      popup = popup.concat(fresh).slice(-3);
+      tab = 'me';
+      buzz(60);
+      SFX.play('flip');
+      clearTimeout(popupTimer);
+      popupTimer = setTimeout(() => { popup = []; render(); }, 6000);
+    }
     function phoneSounds() {
       if (!v || !v.me) return;
       const evs = v.events || [];
@@ -672,6 +688,7 @@
         if (v.window) windowEnd = Date.now() + v.window.remaining; else windowEnd = 0;
         notify();
         phoneSounds();
+        checkNotes();
         if (picker && !pickerStillValid()) picker = null;
         render();
       } else if (m.type === 'error') { toast(m.text); }
@@ -983,7 +1000,29 @@
       return `你的身分：<b class="${t}">${esc(E.IDN_NAME[me.identity])}</b>`;
     }
 
-    function modalsHTML() {
+    function modalsHTML() { return modalsCore() + windowBarHTML(); }
+    function popupHTML() {
+      const items = popup.map(n => {
+        const sh = n.show;
+        let body = '';
+        if (sh.cards) body = `<div class="rvcards">${sh.cards.map(c => cardHTML({ t: c.t, up: false }, c.slot)).join('')}</div>`;
+        if (sh.equips) body = `<div class="rveq">${sh.equips.length ? sh.equips.map(e => `<span class="chip big">${esc(E.EQUIP[e].name)}</span>`).join('') : '<span class="muted">沒有裝備卡</span>'}</div>`;
+        const line = sh.cards && sh.cards.length === 1 ? `${esc(sh.who)} 的 ${SLOT[sh.cards[0].slot]} 牌是 <b class="${roleTeam(sh.cards[0].t)}">${RN(sh.cards[0].t)}</b>` : `${esc(sh.who)}${sh.framed ? '（被偽造罪證，盡忠／變節互換）' : ''}`;
+        return `<div class="rvitem"><div class="rvt">${esc(sh.title)}</div>${body}<div class="rvline">${line}</div></div>`;
+      }).join('');
+      return `<div class="modal mid"><div class="mbox reveal">${items}<button class="btn primary xl" id="rvok">知道了</button><p class="hint" style="text-align:center;margin:8px 0 0">這筆情報也記在「私人情報」裡</p></div></div>`;
+    }
+    function windowBarHTML() {
+      const me = v.me;
+      if (!v.window) return '';
+      const rel = me.alive ? me.equips.filter(k => Array.isArray(E.EQUIP[k].when) && E.EQUIP[k].when.includes(v.window.kind)) : [];
+      const rem = Math.max(0, windowEnd - Date.now());
+      return `<div class="wbarbox ${rel.length ? 'has' : ''}">
+          <div class="wrow"><span class="wdesc">${esc(v.window.desc)}</span><span class="cdn" id="wcd">${Math.ceil(rem / 1000)}</span></div>
+          ${rel.map(k => `<button class="wuse" data-react="${k}">使用【${esc(E.EQUIP[k].name)}】</button>`).join('')}
+          <div class="cd"><div id="wbar" style="width:${rem / v.window.ms * 100}%"></div></div></div>`;
+    }
+    function modalsCore() {
       const me = v.me;
       // 1) 提示（主機在等你）
       if (me.prompt) {
@@ -1007,15 +1046,8 @@
           <div class="mopts">${opts.map(o => `<button class="opt" data-pv="${esc(JSON.stringify(o.v))}" ${o.disabled ? 'disabled' : ''}><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>
           ${picker.i > 0 ? '<button class="btn ghost sm" id="pback">上一步</button>' : ''}</div></div>`;
       }
-      // 3) 反應時間：底部細條，不擋畫面、不用按
-      if (v.window) {
-        const rel = me.alive ? me.equips.filter(k => Array.isArray(E.EQUIP[k].when) && E.EQUIP[k].when.includes(v.window.kind)) : [];
-        const rem = Math.max(0, windowEnd - Date.now());
-        return `<div class="wbarbox ${rel.length ? 'has' : ''}">
-          <div class="wrow"><span class="wdesc">${esc(v.window.desc)}</span><span class="cdn" id="wcd">${Math.ceil(rem / 1000)}</span></div>
-          ${rel.map(k => `<button class="wuse" data-react="${k}">使用【${esc(E.EQUIP[k].name)}】</button>`).join('')}
-          <div class="cd"><div id="wbar" style="width:${rem / v.window.ms * 100}%"></div></div></div>`;
-      }
+      // 3) 剛查到的情報：當下跳出卡面
+      if (popup.length) return popupHTML();
       return '';
     }
     function modal(title, sub, opts, noCancel) {
@@ -1035,6 +1067,7 @@
           render();
         };
       });
+      const rok = document.getElementById('rvok'); if (rok) rok.onclick = () => { popup = []; clearTimeout(popupTimer); render(); };
       const pc = document.getElementById('pcancel'); if (pc) pc.onclick = () => { picker = null; render(); };
       const pb = document.getElementById('pback'); if (pb) pb.onclick = () => { picker.i--; render(); };
       app.querySelectorAll('[data-react]').forEach(b => {

@@ -58,8 +58,9 @@
     s.events.push(Object.assign({ n: ++s.seq, type }, data || {}));
     if (s.events.length > 40) s.events.shift();
   }
-  function note(s, pid, text) {
-    (s.notes[pid] = s.notes[pid] || []).push({ n: ++s.seq, turn: s.turnCount || 0, text });
+  // show：讓手機當下跳出卡面 { who, title, cards:[{t, slot}] }
+  function note(s, pid, text, show) {
+    (s.notes[pid] = s.notes[pid] || []).push(Object.assign({ n: ++s.seq, turn: s.turnCount || 0, text }, show ? { show } : {}));
     if (s.notes[pid].length > 60) s.notes[pid].shift();
   }
   function learn(s, pid, tid, slot) {
@@ -360,7 +361,8 @@
         const tg = P(s, a.target);
         if (!tg || !tg.alive || tg.id === pid) return err('調查對象不正確');
         if (!faceDown(tg).includes(a.slot)) return err('只能調查面朝下的牌');
-        note(s, pid, `你調查了 ${tg.name} 的 ${SLOT[a.slot]} 牌：${roleName(tg.cards[a.slot].t)}`);
+        note(s, pid, `你調查了 ${tg.name} 的 ${SLOT[a.slot]} 牌：${roleName(tg.cards[a.slot].t)}`,
+          { title: '調查結果', who: tg.name, cards: [{ t: tg.cards[a.slot].t, slot: a.slot }] });
         learn(s, pid, tg.id, a.slot);
         log(s, `${p.name} 調查了 ${tg.name} 的 ${SLOT[a.slot]} 牌。`);
         ev(s, 'investigate', { pid, target: tg.id });
@@ -481,7 +483,8 @@
         const tg = alive(a.target); if (!tg || tg.id === pid) return err('對象不正確');
         fx = () => {
           log(s, `${p.name} 用【金屬探測器】掃描 ${tg.name}。`);
-          note(s, pid, `金屬探測器：${tg.name} 的裝備是 ${tg.equips.length ? tg.equips.map(e => EQUIP[e].name).join('、') : '（沒有裝備）'}`);
+          note(s, pid, `金屬探測器：${tg.name} 的裝備是 ${tg.equips.length ? tg.equips.map(e => EQUIP[e].name).join('、') : '（沒有裝備）'}`,
+            { title: '金屬探測器', who: tg.name, equips: tg.equips.slice() });
         };
         break;
       }
@@ -512,7 +515,7 @@
           const e = tg.equips.shift();
           p.equips.push(e);
           log(s, `${p.name} 用【證物袋】拿走 ${tg.name} 的裝備卡。`);
-          note(s, pid, `證物袋：你從 ${tg.name} 拿到【${EQUIP[e].name}】`);
+          note(s, pid, `證物袋：你從 ${tg.name} 拿到【${EQUIP[e].name}】`, { title: '證物袋', who: tg.name, equips: [e] });
           note(s, tg.id, `你的【${EQUIP[e].name}】被 ${p.name} 用證物袋拿走了`);
           tasks.push({ k: 'keepCheck', pid });
         };
@@ -547,7 +550,8 @@
         fx = () => {
           log(s, `${p.name} 用【稽核報告】查看 ${t1.name} 與 ${t2.name} 各一張牌。`);
           [[t1, ps[0].slot], [t2, ps[1].slot]].forEach(([t, sl]) => {
-            note(s, pid, `稽核報告：${t.name} 的 ${SLOT[sl]} 牌是 ${roleName(t.cards[sl].t)}`);
+            note(s, pid, `稽核報告：${t.name} 的 ${SLOT[sl]} 牌是 ${roleName(t.cards[sl].t)}`,
+              { title: '稽核報告', who: t.name, cards: [{ t: t.cards[sl].t, slot: sl }] });
             learn(s, pid, t.id, sl);
           });
         };
@@ -559,8 +563,9 @@
         fx = () => {
           const txt = `${tg.name} 的底蘊牌：${tg.cards.map((c, i) => `${SLOT[i]} ${roleName(c.t)}`).join('、')}${tg.framed ? '（被偽造罪證）' : ''}`;
           log(s, `${p.name} 調出【閉路電視】查看 ${tg.name}，並給 ${vw.name} 看。`);
-          note(s, pid, `閉路電視：${txt}`);
-          note(s, vw.id, `${p.name} 給你看閉路電視：${txt}`);
+          const cs = tg.cards.map((c, i) => ({ t: c.t, slot: i }));
+          note(s, pid, `閉路電視：${txt}`, { title: '閉路電視', who: tg.name, cards: cs, framed: tg.framed });
+          note(s, vw.id, `${p.name} 給你看閉路電視：${txt}`, { title: `${p.name} 給你看閉路電視`, who: tg.name, cards: cs, framed: tg.framed });
           [0, 1, 2].forEach(i => { learn(s, pid, tg.id, i); learn(s, vw.id, tg.id, i); });
         };
         break;
@@ -582,8 +587,8 @@
             if (a2) (k[t1.id] = k[t1.id] || {})[ps[0].slot] = a2;
           });
           log(s, `${p.name} 寄出【勒索信】：交換 ${t1.name} 的 ${SLOT[ps[0].slot]} 牌與 ${t2.name} 的 ${SLOT[ps[1].slot]} 牌。`);
-          note(s, t1.id, `勒索信：你的 ${SLOT[ps[0].slot]} 牌換成了 ${roleName(c2.t)}`);
-          note(s, t2.id, `勒索信：你的 ${SLOT[ps[1].slot]} 牌換成了 ${roleName(c1.t)}`);
+          note(s, t1.id, `勒索信：你的 ${SLOT[ps[0].slot]} 牌換成了 ${roleName(c2.t)}`, { title: '勒索信：你的牌被換了', who: '你', cards: [{ t: c2.t, slot: ps[0].slot }] });
+          note(s, t2.id, `勒索信：你的 ${SLOT[ps[1].slot]} 牌換成了 ${roleName(c1.t)}`, { title: '勒索信：你的牌被換了', who: '你', cards: [{ t: c1.t, slot: ps[1].slot }] });
         };
         break;
       }
@@ -621,7 +626,8 @@
         fx = () => {
           const tg = P(s, d.target);
           log(s, `${p.name} 啟動【竊聽器】，也看到了那張牌。`);
-          note(s, pid, `竊聽器：${tg.name} 的 ${SLOT[d.slot]} 牌是 ${roleName(tg.cards[d.slot].t)}`);
+          note(s, pid, `竊聽器：${tg.name} 的 ${SLOT[d.slot]} 牌是 ${roleName(tg.cards[d.slot].t)}`,
+            { title: '竊聽器', who: tg.name, cards: [{ t: tg.cards[d.slot].t, slot: d.slot }] });
           learn(s, pid, tg.id, d.slot);
         };
         break;
