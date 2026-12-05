@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const WINDOW_MS = 6000;
+  const WINDOW_MS = 3000;
 
   const ROLE = {
     agent: { name: '探長', team: 'police' },
@@ -124,6 +124,19 @@
     s.players = s.players.filter(p => p.id !== id);
     return OK;
   }
+  function movePlayer(s, id, dir) {
+    if (s.phase !== 'lobby') return err('遊戲中不能換座位');
+    const i = s.players.findIndex(p => p.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= s.players.length) return OK;
+    [s.players[i], s.players[j]] = [s.players[j], s.players[i]];
+    return OK;
+  }
+  function shuffleSeats(s) {
+    if (s.phase !== 'lobby') return err('遊戲中不能換座位');
+    shuffle(s.players);
+    return OK;
+  }
   function renamePlayer(s, id, name) {
     const p = P(s, id); if (!p) return err('找不到玩家');
     p.name = String(name || p.name).slice(0, 10);
@@ -137,7 +150,8 @@
     let good = cfg.good, bad = cfg.bad;
     if (cfg.randomSplit && Math.random() < 0.5) { good = cfg.bad; bad = cfg.good; }
 
-    s.players = shuffle(s.players.map(p => Object.assign(blankPlayer(p.id, p.name), { bot: !!p.bot })));
+    // 座位順序 = 大廳排好的順序（主螢幕從上方順時針），不再隨機打亂
+    s.players = s.players.map(p => Object.assign(blankPlayer(p.id, p.name), { bot: !!p.bot }));
     s.know = {}; s.lastShot = null;
     s.notes = {}; s.log = []; s.queue = []; s.prompt = null; s.window = null;
     s.shot = null; s.deathCancel = false; s.coffee = null; s.winner = null;
@@ -424,8 +438,8 @@
   // ---------- 反應時間 ----------
   function pass(s, pid, now) {
     const w = s.window; if (!w) return OK;
+    // 固定時間結束，不因大家都略過而提早關閉（避免從暫停長短推出誰有卡）
     if (!w.passed.includes(pid)) w.passed.push(pid);
-    if (aliveList(s).every(p => w.passed.includes(p.id))) { s.window = null; run(s, now); }
     return OK;
   }
   function tick(s, now) {
@@ -697,7 +711,7 @@
 
   const api = {
     WINDOW_MS, ROLE, EQUIP, SETUP, SLOT, IDN_NAME, teamOf, identity,
-    newGame, addPlayer, addBot, removePlayer, legalActions, faceDown, isLeader, renamePlayer, startGame, arrange, backToLobby,
+    newGame, addPlayer, addBot, removePlayer, movePlayer, shuffleSeats, legalActions, faceDown, isLeader, renamePlayer, startGame, arrange, backToLobby,
     act, answer, pass, tick, play, publicView, playerView, idle,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

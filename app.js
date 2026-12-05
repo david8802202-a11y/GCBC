@@ -47,6 +47,20 @@
     <linearGradient id="g-grip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a452b"/><stop offset="1" stop-color="#2b1a0f"/></linearGradient>
     <pattern id="p-grip" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="3" height="3" fill="#4a2f1c"/><circle cx="1" cy="1" r=".55" fill="rgba(0,0,0,.45)"/></pattern>
     <radialGradient id="g-flash"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#ffe27a"/><stop offset=".7" stop-color="#ff8a1f"/><stop offset="1" stop-color="rgba(255,80,0,0)"/></radialGradient>
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b3"/><stop offset=".45" stop-color="#e2b23a"/><stop offset="1" stop-color="#8a5f12"/></linearGradient>
+    <symbol id="badge" viewBox="0 0 100 100">
+      <path d="M50 4 L61 30 L90 26 L72 50 L90 74 L61 70 L50 96 L39 70 L10 74 L28 50 L10 26 L39 30 Z" fill="url(#g-gold)" stroke="#5a3d08" stroke-width="2"/>
+      ${[[50, 4], [90, 26], [90, 74], [50, 96], [10, 74], [10, 26]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="url(#g-gold)" stroke="#5a3d08" stroke-width="1.5"/>`).join('')}
+      <circle cx="50" cy="50" r="18" fill="#123069" stroke="#5a3d08" stroke-width="2"/>
+      <path d="M50 38 L53.5 46 L62 46.5 L55.5 52 L57.5 60.5 L50 56 L42.5 60.5 L44.5 52 L38 46.5 L46.5 46 Z" fill="url(#g-gold)"/>
+    </symbol>
+    <symbol id="crown" viewBox="0 0 100 80">
+      <path d="M8 66 L4 20 L28 40 L50 6 L72 40 L96 20 L92 66 Z" fill="url(#g-gold)" stroke="#5a3d08" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect x="8" y="64" width="84" height="12" rx="2" fill="url(#g-gold)" stroke="#5a3d08" stroke-width="2.5"/>
+      <circle cx="50" cy="46" r="7" fill="#b3121a" stroke="#5a3d08" stroke-width="1.5"/>
+      <circle cx="27" cy="52" r="5" fill="#b3121a" stroke="#5a3d08" stroke-width="1.5"/><circle cx="73" cy="52" r="5" fill="#b3121a" stroke="#5a3d08" stroke-width="1.5"/>
+      <circle cx="4" cy="18" r="4" fill="url(#g-gold)"/><circle cx="50" cy="5" r="4.5" fill="url(#g-gold)"/><circle cx="96" cy="18" r="4" fill="url(#g-gold)"/>
+    </symbol>
     ${PISTOL_SYMBOL}</defs></svg>`;
   document.body.insertAdjacentHTML('afterbegin', DEFS);
   const GUN_SVG = '<svg class="gun-ico" viewBox="0 0 100 58" aria-hidden="true"><use href="#pistol"/></svg>';
@@ -64,7 +78,8 @@
       const leader = c.t === 'agent' || c.t === 'kingpin';
       return `<div class="${cls.join(' ')}" data-slot="${slot}">
         <span class="slot">${SLOT[slot]}</span>${c.up && opts.markUp ? '<span class="uptag">已公開</span>' : ''}${opts.known ? '<span class="uptag">你看過</span>' : ''}
-        <span class="rname">${RN(c.t)}</span>${leader ? '<span class="lead">首領</span>' : ''}</div>`;
+        ${leader ? `<svg class="emb" viewBox="${c.t === 'agent' ? '0 0 100 100' : '0 0 100 80'}"><use href="#${c.t === 'agent' ? 'badge' : 'crown'}"/></svg>` : ''}
+        <span class="rname">${RN(c.t)}</span>${leader ? `<span class="lead">${c.t === 'agent' ? '警方首領' : '集團首領'}</span>` : ''}</div>`;
     }
     cls.push('back');
     return `<div class="${cls.join(' ')}" data-slot="${slot}"><span class="slot">${SLOT[slot]}</span><span class="mark">無間</span></div>`;
@@ -247,7 +262,7 @@
 
     // ---- 電腦玩家排程：模擬思考時間 ----
     const botTimers = {};
-    const DELAY = { arrange: [400, 1200], turn: [1600, 3000], window: [900, 2600], prompt: [700, 1500], idle: [1200, 2600] };
+    const DELAY = { arrange: [400, 1200], turn: [1600, 3000], window: [500, 1800], prompt: [700, 1500], idle: [1200, 2600] };
     setInterval(() => {
       if (!window.Bot) return;
       const now = Date.now();
@@ -268,6 +283,7 @@
     }, 150);
 
     let seenShot = s.lastShot ? s.lastShot.n : 0;
+    let sideOverride = null; // null = 自動（有電腦才顯示紀錄欄）
     let lastEv = (s.events || []).reduce((m, e) => Math.max(m, e.n), 0);
     let lastSec = -1;
     function hostSounds() {
@@ -336,8 +352,14 @@
             <button class="btn ghost sm" id="snd" style="margin-top:10px">${sndLabel()}</button>
           </div>
           <div class="roster">
-            <h2>玩家 ${n} / 8</h2>
-            <ul>${v.players.map(p => `<li class="${p.bot ? 'bot' : ''}"><span class="dot ${pidConn[p.id] || p.bot ? 'on' : ''}"></span>${esc(p.name)}${p.bot ? '<span class="tag ai">電腦</span>' : ''}<button class="x" data-kick="${p.id}" title="移除">×</button></li>`).join('') || '<li class="empty">等待玩家加入…</li>'}</ul>
+            <h2>玩家 ${n} / 8 <button class="btn ghost sm" id="shuf" ${n < 2 ? 'disabled' : ''}>隨機座位</button></h2>
+            <p class="hint">依照大家實際坐的位置排序：1 號在畫面正上方，之後順時針排列，行動順序也照這個走。</p>
+            <div class="seatwrap">
+              <ol class="seatlist">${v.players.map((p, i) => `<li class="${p.bot ? 'bot' : ''}"><span class="no">${i + 1}</span><span class="dot ${pidConn[p.id] || p.bot ? 'on' : ''}"></span><span class="pn">${esc(p.name)}</span>${p.bot ? '<span class="tag ai">電腦</span>' : ''}
+                <span class="mv"><button data-mv="${p.id}" data-d="-1" ${i === 0 ? 'disabled' : ''}>▲</button><button data-mv="${p.id}" data-d="1" ${i === n - 1 ? 'disabled' : ''}>▼</button></span>
+                <button class="x" data-kick="${p.id}" title="移除">×</button></li>`).join('') || '<li class="empty">等待玩家加入…</li>'}</ol>
+              ${n ? `<div class="seatprev"><div class="sfelt"></div>${v.players.map((p, i) => { const q = seatPos(i, n); return `<span class="schip" style="left:${q.x}%;top:${q.y}%"><b>${i + 1}</b>${esc(p.name)}</span>`; }).join('')}</div>` : ''}
+            </div>
             ${cfg ? `<p class="cfg">${n} 人局：手槍 ${cfg.guns} 把 · 盡忠 ${cfg.randomSplit ? '8/9' : cfg.good} · 變節 ${cfg.randomSplit ? '9/8' : cfg.bad} · 裝備 ${Object.values(E.EQUIP).filter(e => e.min <= n).length} 張</p>` : '<p class="cfg">需要 4–8 人才能開始</p>'}
             <div class="lobbybtns"><button class="btn xl" id="addbot" ${n >= 8 ? 'disabled' : ''}>＋ 加入電腦</button>
             <button class="btn primary xl" id="start" ${n >= 4 && n <= 8 ? '' : 'disabled'}>開始遊戲</button></div>
@@ -347,6 +369,8 @@
       document.getElementById('start').onclick = () => { const r = E.startGame(s); if (!r.ok) toast(r.error); dirty(); };
       document.getElementById('snd').onclick = () => { SFX.toggle(); render(); };
       document.getElementById('addbot').onclick = () => { const r = E.addBot(s); if (!r.ok) toast(r.error); dirty(); };
+      app.querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => { E.movePlayer(s, b.dataset.mv, +b.dataset.d); dirty(); }; });
+      document.getElementById('shuf').onclick = () => { E.shuffleSeats(s); dirty(); };
       app.querySelectorAll('[data-kick]').forEach(b => {
         b.onclick = () => {
           const pid = b.dataset.kick;
@@ -368,8 +392,14 @@
       const cur = v.players.find(p => p.id === v.current);
       const over = v.phase === 'over';
       const aimedIds = new Set(v.players.filter(p => p.gun && p.aim).map(p => p.aim));
+      const showSide = sideOverride !== null ? sideOverride : v.players.some(p => p.bot);
+      const tw = showSide ? innerWidth - 330 : innerWidth, th = innerHeight - 56;
+      // 上下座位的中心在 13% / 87%，整個座位要塞得進畫面
+      const cw = Math.round(Math.max(48, Math.min(108, tw / (n <= 4 ? 11 : n <= 6 ? 13 : 15), th / (n <= 6 ? 7.6 : 9), (0.25 * th - 92) / 1.5)));
+      const leaderOf = p => { const c = p.cards.find(x => x.t === 'agent' || x.t === 'kingpin'); return c ? c.t : null; };
       const seats = v.players.map((p, i) => {
         const pos = seatPos(i, n);
+        const ld = leaderOf(p);
         const idn = over && v.winner ? v.winner.identities[p.id] : null;
         const won = over && v.winner && v.winner.winners.includes(p.id);
         const cls = ['seat'];
@@ -378,7 +408,9 @@
         if (aimedIds.has(p.id)) cls.push('aimed');
         if (won) cls.push('won');
         if (v.phase === 'arrange') cls.push(p.arranged ? 'ready' : 'waiting');
+        if (ld) cls.push('lead-' + ld);
         return `<div class="${cls.join(' ')}" data-pid="${p.id}" style="left:${pos.x}%;top:${pos.y}%">
+          ${ld ? `<div class="leadbadge ${ld}"><svg viewBox="${ld === 'agent' ? '0 0 100 100' : '0 0 100 80'}"><use href="#${ld === 'agent' ? 'badge' : 'crown'}"/></svg>${ld === 'agent' ? '探長' : '主謀'}</div>` : ''}
           <div class="seat-name"><span class="dot ${pidConn[p.id] || p.bot ? 'on' : ''}"></span>${esc(p.name)}${p.bot ? '<span class="tag ai">電腦</span>' : ''}</div>
           <div class="seat-cards">${p.cards.map((c, k) => cardHTML(c, k, { md: true })).join('')}</div>
           <div class="seat-tags">
@@ -402,7 +434,7 @@
       } else if (v.window) {
         banner = `<div class="banner react"><div class="lbl">反應時間 <b id="cdnum">${Math.ceil(v.window.remaining / 1000)}</b></div><div class="big">${esc(v.window.desc)}</div>
           <div class="cd"><div id="cdbar" style="width:${v.window.remaining / E.WINDOW_MS * 100}%"></div></div>
-          <div class="sub">有相關裝備的人可以在手機上出牌（${v.window.passed}/${v.window.total} 人已表態）</div></div>`;
+          <div class="sub">有相關裝備的人可以在手機上出牌</div></div>`;
       } else if (v.waiting) {
         const what = v.waiting.kind === 'keep' ? '決定要保留哪張裝備' : '選擇瞄準目標';
         banner = `<div class="banner wait"><div class="big">等待 ${esc(v.waiting.name)} ${what}</div></div>`;
@@ -417,27 +449,31 @@
           <div class="turninfo">${v.phase === 'play' ? `第 ${v.turnCount} 回合 · 輪到 <b>${esc(cur ? cur.name : '')}</b>` : over ? '遊戲結束' : '排列底蘊牌'}</div>
           <div class="hctl"><span class="net ${net === 'ready' ? 'ok' : ''}">${netText()}</span>
             <button class="btn ghost sm" id="snd">${sndLabel()}</button>
+            <button class="btn ghost sm" id="side">紀錄欄：${showSide ? '開' : '關'}</button>
             <button class="btn ghost sm" id="endgame">${confirmEnd > Date.now() ? '再按一次確認結束' : '結束本局'}</button></div>
         </header>
-        <div class="hmain">
-          <div class="table" id="table">
+        <div class="hmain ${showSide ? '' : 'noside'}">
+          <div class="table" id="table" style="--cw:${cw}px">
             <svg id="arrows"></svg>
             <div class="felt"></div>
+            ${!showSide && v.log.length ? `<div class="ticker">${esc(v.log[v.log.length - 1].text)}</div>` : ''}
             <div class="center">
               <div class="cg"><div class="lbl">中央手槍</div><div class="guns">${guns}</div></div>
               <div class="cg"><div class="lbl">裝備牌庫</div><div class="deck"><span class="deckcard">${v.deck}</span></div></div>
             </div>
+            ${!showSide && banner ? `<div class="tbanner">${banner}</div>` : ''}
             ${seats}
           </div>
-          <aside class="side">
+          ${showSide ? `<aside class="side">
             ${banner}
             <div class="panel"><h3>棄牌堆</h3><div class="chips">${discard}</div></div>
             <div class="panel log"><h3>紀錄</h3><ol>${v.log.slice(-18).reverse().map(l => `<li>${esc(l.text)}</li>`).join('')}</ol></div>
-          </aside>
+          </aside>` : ''}
         </div>
       </div>`;
 
       document.getElementById('snd').onclick = () => { SFX.toggle(); render(); };
+      document.getElementById('side').onclick = () => { sideOverride = !showSide; render(); };
       const again = document.getElementById('again');
       if (again) again.onclick = () => { E.backToLobby(s); dirty(); };
       document.getElementById('endgame').onclick = () => {
@@ -803,7 +839,7 @@
           <div class="brand"><h1>無間風雲</h1><p>房號 ${esc(code)}</p></div>
           <p class="ok">已加入，等待主持人開始</p>
           <div class="namerow"><input id="rn" value="${esc(me.name)}" maxlength="10"><button class="btn" id="rnb">改名</button></div>
-          <ul class="plist">${v.players.map(p => `<li class="${p.id === me.id ? 'me' : ''}">${esc(p.name)}</li>`).join('')}</ul>
+          <p class="hint">座位順序（主持人可調整）：</p><ul class="plist">${v.players.map((p, i) => `<li class="${p.id === me.id ? 'me' : ''}">${i + 1}. ${esc(p.name)}</li>`).join('')}</ul>
           <button class="btn ghost" id="rules">遊戲規則</button>
         </div>${rulesHTML()}`;
         document.getElementById('rnb').onclick = () => {
@@ -847,6 +883,7 @@
       const cur = P(v.current);
       const aimers = v.players.filter(p => p.gun && p.aim === me.id && p.alive);
       document.body.classList.toggle('aimed', aimers.length > 0 && me.alive && !over);
+      document.body.classList.toggle('inwindow', !!v.window);
 
       let top;
       if (over) {
@@ -968,16 +1005,14 @@
           <div class="mopts">${opts.map(o => `<button class="opt" data-pv="${esc(JSON.stringify(o.v))}" ${o.disabled ? 'disabled' : ''}><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>
           ${picker.i > 0 ? '<button class="btn ghost sm" id="pback">上一步</button>' : ''}</div></div>`;
       }
-      // 3) 反應時間
-      if (v.window && me.alive && !v.window.passedIds.includes(me.id)) {
-        const rel = me.equips.filter(k => Array.isArray(E.EQUIP[k].when) && E.EQUIP[k].when.includes(v.window.kind));
+      // 3) 反應時間：底部細條，不擋畫面、不用按
+      if (v.window) {
+        const rel = me.alive ? me.equips.filter(k => Array.isArray(E.EQUIP[k].when) && E.EQUIP[k].when.includes(v.window.kind)) : [];
         const rem = Math.max(0, windowEnd - Date.now());
-        return `<div class="modal react"><div class="mbox">
-          <div class="mh"><b>反應時間</b><span class="cdn" id="wcd">${Math.ceil(rem / 1000)}</span></div>
-          <div class="cd"><div id="wbar" style="width:${rem / E.WINDOW_MS * 100}%"></div></div>
-          <p class="mt big">${esc(v.window.desc)}</p>
-          <div class="mopts">${rel.map(k => `<button class="opt hot" data-react="${k}"><b>使用【${esc(E.EQUIP[k].name)}】</b><small>${esc(E.EQUIP[k].desc)}</small></button>`).join('')}
-          <button class="opt" id="wpass"><b>不使用</b></button></div></div></div>`;
+        return `<div class="wbarbox ${rel.length ? 'has' : ''}">
+          <div class="wrow"><span class="wdesc">${esc(v.window.desc)}</span><span class="cdn" id="wcd">${Math.ceil(rem / 1000)}</span></div>
+          ${rel.map(k => `<button class="wuse" data-react="${k}">使用【${esc(E.EQUIP[k].name)}】</button>`).join('')}
+          <div class="cd"><div id="wbar" style="width:${rem / E.WINDOW_MS * 100}%"></div></div></div>`;
       }
       return '';
     }
@@ -1000,8 +1035,9 @@
       });
       const pc = document.getElementById('pcancel'); if (pc) pc.onclick = () => { picker = null; render(); };
       const pb = document.getElementById('pback'); if (pb) pb.onclick = () => { picker.i--; render(); };
-      app.querySelectorAll('[data-react]').forEach(b => { b.onclick = () => startCard(b.dataset.react, 'react'); });
-      const wp = document.getElementById('wpass'); if (wp) wp.onclick = () => send({ type: 'pass' });
+      app.querySelectorAll('[data-react]').forEach(b => {
+        b.onclick = () => { b.disabled = true; b.textContent = '已出牌'; send({ type: 'play', args: { card: b.dataset.react } }); };
+      });
     }
 
     function rulesHTML() {

@@ -250,3 +250,63 @@ body.is-player.aimed { box-shadow: inset 0 0 0 4px var(--aim); animation: pulse 
 @media (max-width: 800px) { .lobby-grid { grid-template-columns: 1fr; } .qrbox img { width: 240px; height: 240px; margin: 0 auto; } }
 
 .sndbtn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; font-size: 12px; color: var(--muted); margin-left: 6px; }
+
+.wbarbox { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #2a1d0e; border-top: 2px solid #ffb347; padding: 8px 14px 10px; box-shadow: 0 -6px 20px rgba(0,0,0,.5); }
+.wbarbox .wrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
+.wbarbox .wdesc { color: #ffe2b8; } .wbarbox .cdn { font-weight: 800; color: #ffb347; font-size: 18px; }
+.wbarbox .wuse { display: block; width: 100%; margin-top: 8px; background: #ffb347; color: #1b1000; border: 0; border-radius: 10px; padding: 12px; font-size: 17px; font-weight: 800; }
+.wbarbox .wuse:disabled { opacity: .5; }
+.wbarbox .cd { margin-top: 6px; height: 4px; }
+body.is-player.inwindow { padding-bottom: 130px; }
+
+/* ===== 卡牌尺寸隨螢幕縮放 ===== */
+.table .seat { min-width: calc(var(--cw, 60px) * 3 + 44px); padding: calc(var(--cw, 60px) * .1) 12px; }
+.table .seat .card.md { width: var(--cw, 60px); border-radius: calc(var(--cw, 60px) * .13); }
+.table .seat .card.md .rname { font-size: calc(var(--cw, 60px) * .3); }
+.table .seat .card.md .slot { font-size: calc(var(--cw, 60px) * .17); }
+.table .seat .card.md .lead { font-size: calc(var(--cw, 60px) * .14); }
+.table .seat .card.md .mark { font-size: calc(var(--cw, 60px) * .2); }
+.table .seat-name { font-size: calc(12px + var(--cw, 60px) * .09); }
+.table .seat .tag { font-size: calc(10px + var(--cw, 60px) * .04); }
+.hmain.noside { grid-template-columns: 1fr; }
+.tbanner { position: absolute; left: 50%; top: 66%; transform: translate(-50%, -50%); z-index: 4; width: min(44%, 560px); }
+.tbanner .banner { text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.65); }
+.ticker { position: absolute; left: 50%; top: 35%; transform: translate(-50%, -50%); z-index: 1; color: #d5e7da; font-size: 17px; background: rgba(0,0,0,.4); padding: 5px 16px; border-radius: 16px; max-width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== 首領牌 ===== */
+.card { overflow: hidden; }
+.card.r-agent { background: radial-gradient(circle at 50% 36%, #3a74ff 0%, #12306e 55%, #08163a 100%) !important; border: 2px solid #e2b23a !important;
+  box-shadow: inset 0 0 0 3px #08163a, inset 0 0 0 4.5px #e2b23a, 0 0 14px rgba(226,178,58,.5) !important; }
+.card.r-kingpin { background: radial-gradient(circle at 50% 36%, #d01a24 0%, #5a0a10 55%, #1a0305 100%) !important; border: 2px solid #e2b23a !important;
+  box-shadow: inset 0 0 0 3px #1a0305, inset 0 0 0 4.5px #e2b23a, 0 0 14px rgba(226,178,58,.5) !important; }
+.card .emb { position: absolute; left: 50%; top: 13%; width: 60%; transform: translateX(-50%); filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.card.r-agent .rname, .card.r-kingpin .rname { margin-top: 52%; color: #ffe9a8; }
+.card.r-agent .lead, .card.r-kingpin .lead { color: #ffe9a8; letter-spacing: 0; white-space: nowrap; }
+.card.r-agent::after, .card.r-kingpin::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255,240,190,.5) 47%, transparent 58%); background-size: 260% 100%; animation: shine 3.4s linear infinite; }
+@keyframes shine { from { background-position: 160% 0; } to { background-position: -110% 0; } }
+.card.sm .emb { width: 54%; top: 16%; } .card.sm.r-agent .rname, .card.sm.r-kingpin .rname { margin-top: 48%; font-size: 9px; }
+.card.back::after { display: none; }
+
+.seat.lead-agent { border-color: #e2b23a; background: linear-gradient(180deg, rgba(18,48,110,.97), rgba(16,22,36,.97)); box-shadow: 0 0 0 2px rgba(58,116,255,.55), 0 0 30px rgba(226,178,58,.45); }
+.seat.lead-kingpin { border-color: #e2b23a; background: linear-gradient(180deg, rgba(100,12,20,.97), rgba(26,12,14,.97)); box-shadow: 0 0 0 2px rgba(208,26,36,.55), 0 0 30px rgba(226,178,58,.45); }
+.leadbadge { position: absolute; top: -17px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 2px 12px 2px 4px; border-radius: 16px;
+  font-family: var(--serif); font-weight: 900; font-size: 16px; letter-spacing: .15em; border: 1.5px solid #e2b23a; color: #ffe9a8; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.leadbadge.agent { background: #12306e; } .leadbadge.kingpin { background: #5a0a10; }
+.leadbadge svg { width: 26px; height: 26px; }
+
+/* ===== 大廳座位 ===== */
+.host-lobby { overflow: auto; }
+.roster h2 { display: flex; align-items: center; gap: 14px; }
+.seatwrap { display: grid; grid-template-columns: 1fr 280px; gap: 16px; align-items: start; margin: 10px 0 16px; }
+.seatlist { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.seatlist li { font-size: 19px; padding: 9px 12px; }
+.seatlist .no { width: 28px; height: 28px; border-radius: 50%; background: var(--text); color: var(--bg); display: grid; place-items: center; font-weight: 800; font-size: 15px; flex: none; }
+.seatlist .mv { margin-left: auto; display: flex; gap: 4px; }
+.seatlist .mv button { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; width: 32px; height: 28px; font-size: 12px; }
+.seatlist .mv button:disabled { opacity: .25; }
+.roster .seatlist .x { margin-left: 4px; }
+.seatprev { position: relative; aspect-ratio: 1.15; background: #0e1118; border: 1px solid var(--line); border-radius: 14px; }
+.seatprev .sfelt { position: absolute; left: 20%; right: 20%; top: 24%; bottom: 24%; border-radius: 50%; background: #16301f; border: 1px solid #24402d; }
+.schip { position: absolute; transform: translate(-50%, -50%); font-size: 12px; background: var(--panel2); border: 1px solid var(--line); padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
+.schip b { margin-right: 4px; color: var(--gold); }
