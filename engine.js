@@ -2,7 +2,8 @@
 (function (root) {
   'use strict';
 
-  const WINDOW_MS = 3000;
+  const WINDOW_MS = 5000; // 預設值；主持人可在大廳改
+  const WINDOW_CHOICES = [3000, 5000, 8000];
 
   const ROLE = {
     agent: { name: '探長', team: 'police' },
@@ -137,6 +138,11 @@
     shuffle(s.players);
     return OK;
   }
+  function setWindowMs(s, ms) {
+    if (!WINDOW_CHOICES.includes(ms)) return err('秒數不正確');
+    s.windowMs = ms;
+    return OK;
+  }
   function renamePlayer(s, id, name) {
     const p = P(s, id); if (!p) return err('找不到玩家');
     p.name = String(name || p.name).slice(0, 10);
@@ -198,6 +204,7 @@
     const fresh = newGame();
     fresh.players = keep;
     fresh.seq = s.seq || 0;
+    fresh.windowMs = s.windowMs || WINDOW_MS;
     Object.keys(s).forEach(k => delete s[k]);
     Object.assign(s, fresh);
     return OK;
@@ -233,7 +240,8 @@
   const TASKS = {
     window(s, t, now) {
       if (!windowPossible(s, t.kind)) return;
-      s.window = { kind: t.kind, data: t.data, deadline: now + WINDOW_MS, passed: [] };
+      const ms = s.windowMs || WINDOW_MS;
+      s.window = { kind: t.kind, data: t.data, deadline: now + ms, ms, passed: [] };
       ev(s, 'window', { kind: t.kind });
     },
     keepCheck(s, t) {
@@ -678,7 +686,8 @@
       discard: s.discard || [], excluded: s.excluded || [],
       coffee: s.coffee || null,
       idle: idle(s),
-      window: s.window ? { kind: s.window.kind, desc: windowDesc(s), remaining: Math.max(0, s.window.deadline - now),
+      windowMs: s.windowMs || WINDOW_MS,
+      window: s.window ? { ms: s.window.ms || WINDOW_MS, kind: s.window.kind, desc: windowDesc(s), remaining: Math.max(0, s.window.deadline - now),
         passed: s.window.passed.length, total: aliveList(s).length, passedIds: s.window.passed.slice() } : null,
       waiting: s.prompt ? { pid: s.prompt.pid, kind: s.prompt.kind, name: nm(s, s.prompt.pid) } : null,
       shooting: s.shot ? s.shot.shooter : null,
@@ -710,7 +719,7 @@
   }
 
   const api = {
-    WINDOW_MS, ROLE, EQUIP, SETUP, SLOT, IDN_NAME, teamOf, identity,
+    WINDOW_MS, WINDOW_CHOICES, setWindowMs, ROLE, EQUIP, SETUP, SLOT, IDN_NAME, teamOf, identity,
     newGame, addPlayer, addBot, removePlayer, movePlayer, shuffleSeats, legalActions, faceDown, isLeader, renamePlayer, startGame, arrange, backToLobby,
     act, answer, pass, tick, play, publicView, playerView, idle,
   };

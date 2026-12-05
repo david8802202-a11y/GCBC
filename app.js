@@ -315,7 +315,7 @@
       const rem = Math.max(0, s.window.deadline - Date.now());
       const sec = Math.ceil(rem / 1000);
       if (sec !== lastSec) { lastSec = sec; if (sec > 0 && sec <= 5) SFX.play('tick'); }
-      bar.style.width = (rem / E.WINDOW_MS * 100) + '%';
+      bar.style.width = (rem / (s.window.ms || E.WINDOW_MS) * 100) + '%';
       num.textContent = Math.ceil(rem / 1000);
     }
 
@@ -361,6 +361,7 @@
               ${n ? `<div class="seatprev"><div class="sfelt"></div>${v.players.map((p, i) => { const q = seatPos(i, n); return `<span class="schip" style="left:${q.x}%;top:${q.y}%"><b>${i + 1}</b>${esc(p.name)}</span>`; }).join('')}</div>` : ''}
             </div>
             ${cfg ? `<p class="cfg">${n} 人局：手槍 ${cfg.guns} 把 · 盡忠 ${cfg.randomSplit ? '8/9' : cfg.good} · 變節 ${cfg.randomSplit ? '9/8' : cfg.bad} · 裝備 ${Object.values(E.EQUIP).filter(e => e.min <= n).length} 張</p>` : '<p class="cfg">需要 4–8 人才能開始</p>'}
+            <div class="wsetting">裝備反應時間：${E.WINDOW_CHOICES.map(ms => `<button class="btn sm ${v.windowMs === ms ? 'primary' : ''}" data-wms="${ms}">${ms / 1000} 秒</button>`).join('')}</div>
             <div class="lobbybtns"><button class="btn xl" id="addbot" ${n >= 8 ? 'disabled' : ''}>＋ 加入電腦</button>
             <button class="btn primary xl" id="start" ${n >= 4 && n <= 8 ? '' : 'disabled'}>開始遊戲</button></div>
           </div>
@@ -370,6 +371,7 @@
       document.getElementById('snd').onclick = () => { SFX.toggle(); render(); };
       document.getElementById('addbot').onclick = () => { const r = E.addBot(s); if (!r.ok) toast(r.error); dirty(); };
       app.querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => { E.movePlayer(s, b.dataset.mv, +b.dataset.d); dirty(); }; });
+      app.querySelectorAll('[data-wms]').forEach(b => { b.onclick = () => { E.setWindowMs(s, +b.dataset.wms); dirty(); }; });
       document.getElementById('shuf').onclick = () => { E.shuffleSeats(s); dirty(); };
       app.querySelectorAll('[data-kick]').forEach(b => {
         b.onclick = () => {
@@ -433,7 +435,7 @@
         banner = `<div class="banner win ${v.winner.kind}"><div class="big">${esc(v.winner.text)}</div><button class="btn primary" id="again">再來一局</button></div>`;
       } else if (v.window) {
         banner = `<div class="banner react"><div class="lbl">反應時間 <b id="cdnum">${Math.ceil(v.window.remaining / 1000)}</b></div><div class="big">${esc(v.window.desc)}</div>
-          <div class="cd"><div id="cdbar" style="width:${v.window.remaining / E.WINDOW_MS * 100}%"></div></div>
+          <div class="cd"><div id="cdbar" style="width:${v.window.remaining / v.window.ms * 100}%"></div></div>
           <div class="sub">有相關裝備的人可以在手機上出牌</div></div>`;
       } else if (v.waiting) {
         const what = v.waiting.kind === 'keep' ? '決定要保留哪張裝備' : '選擇瞄準目標';
@@ -696,7 +698,7 @@
         const rem = Math.max(0, windowEnd - Date.now());
         el.textContent = Math.ceil(rem / 1000);
         const bar = document.getElementById('wbar');
-        if (bar) bar.style.width = (rem / E.WINDOW_MS * 100) + '%';
+        if (bar) bar.style.width = (rem / ((v && v.window && v.window.ms) || E.WINDOW_MS) * 100) + '%';
       }
     }
 
@@ -1012,7 +1014,7 @@
         return `<div class="wbarbox ${rel.length ? 'has' : ''}">
           <div class="wrow"><span class="wdesc">${esc(v.window.desc)}</span><span class="cdn" id="wcd">${Math.ceil(rem / 1000)}</span></div>
           ${rel.map(k => `<button class="wuse" data-react="${k}">使用【${esc(E.EQUIP[k].name)}】</button>`).join('')}
-          <div class="cd"><div id="wbar" style="width:${rem / E.WINDOW_MS * 100}%"></div></div></div>`;
+          <div class="cd"><div id="wbar" style="width:${rem / v.window.ms * 100}%"></div></div></div>`;
       }
       return '';
     }
